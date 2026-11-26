@@ -74,6 +74,12 @@ section h2 {text-align:center;color:var(--navy);font-size:32px}
 .login-card h2{font-size:24px;font-weight:800;color:#1e242b;letter-spacing:.5px;margin:0 0 6px}
 .login-card h3{font-size:14px;font-weight:700;color:#b8892d;letter-spacing:1px;margin:0 0 10px}
 .login-card .login-subtitle{font-size:13px;color:#4a4a4a;line-height:1.4;margin:0 0 22px}
+.login-method-tabs{display:flex;gap:6px;margin:0 0 16px;padding:4px;background:#eee;border-radius:10px}
+.login-method-tab{flex:1;border:0;border-radius:7px;padding:10px 4px;background:transparent;color:#3d4856;font-size:12px;font-weight:700;cursor:pointer}
+.login-method-tab[aria-selected="true"]{background:#fff;color:#073b8c;box-shadow:0 2px 6px #00000012}
+.login-identifier-group.login-no-prefix .login-id-prefix{display:none}
+.login-identifier-group.login-no-prefix input{padding-left:50px!important}
+
 .login-input-group{position:relative;width:100%;display:flex;align-items:center;margin:0 0 15px}
 .login-input-group .login-leading{position:absolute;left:14px;color:#495057;font-size:18px;pointer-events:none}
 .login-input-group .login-id-prefix{position:absolute;left:43px;z-index:1;color:#17233d;font-size:14px;font-weight:800;letter-spacing:.3px;pointer-events:none}
@@ -573,12 +579,17 @@ body{padding-bottom:0!important}
 <div class="login-card">
 <h2>OCTO7 INDIA</h2>
 <h3>MEMBER LOGIN</h3>
-<p class="login-subtitle">Log in with your OCTO7 User ID and your existing password.</p>
-<div class="login-input-group">
-<span class="login-leading" aria-hidden="true">♙</span>
-<span class="login-id-prefix" aria-hidden="true">OCTO7</span>
-<input id="memberNumberInput" name="octo7_member_number" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" placeholder="Enter initials and number" aria-label="Enter OCTO7 User ID initials and number">
-<button type="button" class="eye-button" onclick="togglePassword('memberNumberInput',this)" aria-label="Show User ID">👁</button>
+<p class="login-subtitle" id="loginSubtitle">Log in using your Member ID and password.</p>
+<div class="login-method-tabs" role="tablist" aria-label="Login method">
+<button type="button" class="login-method-tab" data-login-method="member_id" role="tab" aria-selected="true" onclick="setLoginMethod('member_id')">Member ID</button>
+<button type="button" class="login-method-tab" data-login-method="email" role="tab" aria-selected="false" onclick="setLoginMethod('email')">Email</button>
+<button type="button" class="login-method-tab" data-login-method="phone" role="tab" aria-selected="false" onclick="setLoginMethod('phone')">Mobile</button>
+</div>
+<div class="login-input-group login-identifier-group" id="loginIdentifierGroup">
+<span class="login-leading" id="loginLeading" aria-hidden="true">♙</span>
+<span class="login-id-prefix" id="loginIdPrefix" aria-hidden="true">OCTO7</span>
+<input id="memberNumberInput" name="octo7_login_identifier" type="text" inputmode="text" autocomplete="username" autocapitalize="characters" spellcheck="false" data-lpignore="true" placeholder="Enter initials and number" aria-label="Enter OCTO7 User ID initials and number">
+<button type="button" class="eye-button" id="loginIdentifierEye" onclick="togglePassword('memberNumberInput',this)" aria-label="Show User ID">👁</button>
 </div>
 <div class="login-input-group">
 <span class="login-leading" aria-hidden="true">🔒</span>
@@ -1123,18 +1134,58 @@ async function api(action, payload = {}) {
 
 
 // MEMBER LOGIN
+let currentLoginMethod = "member_id";
+function setLoginMethod(method){
+  currentLoginMethod=["member_id","email","phone"].includes(method)?method:"member_id";
+  const input=document.getElementById("memberNumberInput");
+  const group=document.getElementById("loginIdentifierGroup");
+  const prefix=document.getElementById("loginIdPrefix");
+  const leading=document.getElementById("loginLeading");
+  const eye=document.getElementById("loginIdentifierEye");
+  const subtitle=document.getElementById("loginSubtitle");
+  if(!input||!group)return;
+  document.querySelectorAll(".login-method-tab").forEach(tab=>{
+    const selected=tab.dataset.loginMethod===currentLoginMethod;
+    tab.setAttribute("aria-selected",selected?"true":"false");
+  });
+  input.value="";
+  if(currentLoginMethod==="member_id"){
+    group.classList.remove("login-no-prefix");prefix.hidden=false;eye.hidden=false;
+    leading.textContent="♙";input.type="text";input.inputMode="text";input.autocapitalize="characters";
+    input.placeholder="Enter initials and number";input.setAttribute("aria-label","Enter OCTO7 User ID initials and number");
+    subtitle.textContent="Log in using your Member ID and password.";
+    input.focus();
+  }else if(currentLoginMethod==="email"){
+    group.classList.add("login-no-prefix");prefix.hidden=true;eye.hidden=true;
+    leading.textContent="✉";input.type="email";input.inputMode="email";input.autocapitalize="off";
+    input.placeholder="Enter registered email";input.setAttribute("aria-label","Enter registered email address");
+    subtitle.textContent="Log in using your registered email and password.";
+  }else{
+    group.classList.add("login-no-prefix");prefix.hidden=true;eye.hidden=true;
+    leading.textContent="☎";input.type="tel";input.inputMode="tel";input.autocapitalize="off";
+    input.placeholder="Mobile number with country code";input.setAttribute("aria-label","Enter mobile number with country code");
+    subtitle.textContent="Log in using your registered mobile number with country code and password.";
+  }
+}
 let loginRequestInProgress = false;
 
 async function login() {
-  const memberNumber = document.getElementById("memberNumberInput").value.trim();
-  // Accept both legacy numeric IDs and the new two-letter + number IDs
-  // (for example VA1). The OCTO7 prefix is display-only and is not sent.
-  const identifier = memberNumber.replace(/^OCTO7\s*/i, "").replace(/\s+/g, "").toUpperCase();
+  const rawIdentifier = document.getElementById("memberNumberInput").value.trim();
+  const loginMethod = currentLoginMethod;
+  const identifier = loginMethod==="member_id"
+    ? rawIdentifier.replace(/^OCTO7\s*/i,"").replace(/\s+/g,"").toUpperCase()
+    : rawIdentifier.trim();
   const password = document.getElementById("password").value;
   const button = document.getElementById("loginButton");
+  const validIdentifier = loginMethod==="member_id"
+    ? /^(?:[0-9]+|[A-Z]{2}[0-9]+)$/.test(identifier)
+    : loginMethod==="email"
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)
+      : /^\+[1-9]\d{7,14}$/.test(identifier.replace(/[\s()-]/g,""));
 
-  if (!/^(?:[0-9]+|[A-Z]{2}[0-9]+)$/.test(identifier) || !password) {
-    showMessage("loginMessage", "Enter your OCTO7 User ID (for example, VA1) and password.", true);
+  if (!validIdentifier || !password) {
+    const message=loginMethod==="member_id"?"Enter your Member ID.":loginMethod==="email"?"Enter a valid registered email address.":"Enter your mobile number with country code (for example, +91).";
+    showMessage("loginMessage", message, true);
     return;
   }
 
@@ -1165,7 +1216,7 @@ async function login() {
       body: JSON.stringify({
         action: "member_login",
         identifier: identifier,
-        identifier_type: "member_id",
+        identifier_type: loginMethod,
         password: password
       })
     });
