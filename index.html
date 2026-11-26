@@ -1174,7 +1174,7 @@ async function login() {
   const loginMethod = currentLoginMethod;
   const identifier = loginMethod==="member_id"
     ? rawIdentifier.replace(/^OCTO7\s*/i,"").replace(/\s+/g,"").toUpperCase()
-    : rawIdentifier.trim();
+    : loginMethod==="phone" ? rawIdentifier.replace(/[\s()-]/g,"") : rawIdentifier.trim();
   const password = document.getElementById("password").value;
   const button = document.getElementById("loginButton");
   const validIdentifier = loginMethod==="member_id"
